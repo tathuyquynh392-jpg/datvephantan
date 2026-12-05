@@ -37,21 +37,44 @@ async function startSignalR() {
 
 startSignalR();
 
-// ===============================
-// 2. TẢI DANH SÁCH SỰ KIỆN
-// ===============================
 
 async function loadEvents() {
     const container = document.getElementById("event-list");
 
-    try {
-        const response = await fetch("/api/events");
+    // Truy vấn GraphQL lấy danh sách sự kiện
+    const query = `
+        query {
+            events {
+                id
+                name
+                location
+                eventDate
+                price
+                availableTickets
+            }
+        }
+    `;
 
-        if (!response.ok) {
-            throw new Error("Không thể tải danh sách sự kiện");
+    try {
+        const response = await fetch("/graphql", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                query: query
+            })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || result.errors) {
+            throw new Error(
+                result.errors?.[0]?.message || "Không thể tải danh sách sự kiện"
+            );
         }
 
-        const events = await response.json();
+        const events = result.data.events;
 
         container.innerHTML = "";
 
@@ -70,23 +93,16 @@ async function loadEvents() {
                     <p>📍 ${escapeHtml(event.location)}</p>
                     <p>📅 ${new Date(event.eventDate).toLocaleString("vi-VN")}</p>
                     <p>🎟️ Còn ${event.availableTickets} vé</p>
-                    <p class="event-price">
-                        ${Number(event.price).toLocaleString("vi-VN")} VNĐ
-                    </p>
-                    <button class="primary-button"
-                        onclick="bookEvent('${event.id}')">
-                        Đặt vé ngay
-                    </button>
-                </div>
-            `;
+                    <p class="event-price">${Number(event.price).toLocaleString("vi-VN")} VNĐ</p>
+                    <button class="primary-button" onclick="bookEvent('${event.id}')">Đặt vé ngay</button>
+                </div>`;
 
             container.appendChild(card);
         });
 
     } catch (error) {
-        console.error("Lỗi tải sự kiện:", error);
-        container.innerHTML =
-            "<p>Không thể tải sự kiện. Vui lòng thử lại.</p>";
+        console.error("Lỗi tải sự kiện qua GraphQL:", error);
+        container.innerHTML = "<p>Không thể tải sự kiện. Vui lòng thử lại.</p>";
     }
 }
 

@@ -1,21 +1,13 @@
 
 using Booking.Contracts;
 using TicketApi.Hubs;
+using TicketApi.GraphQL;
 using Microsoft.AspNetCore.SignalR;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Đăng ký SignalR
 builder.Services.AddSignalR();
-
-var app = builder.Build();
-
-// Cấu hình phục vụ giao diện Web
-app.UseDefaultFiles();
-app.UseStaticFiles();
-
-// Đăng ký SignalR Hub
-app.MapHub<BookingHub>("/hubs/bookings");
 
 // Dữ liệu sự kiện giả lập
 var events = new List<TicketEvent>
@@ -39,6 +31,26 @@ var events = new List<TicketEvent>
         AvailableTickets = 300
     }
 };
+
+// Đăng ký danh sách sự kiện dùng chung cho REST và GraphQL
+builder.Services.AddSingleton(events);
+
+// Đăng ký GraphQL Server
+builder.Services
+    .AddGraphQLServer()
+    .AddQueryType<EventQuery>();
+
+var app = builder.Build();
+
+// Cấu hình phục vụ giao diện Web
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
+// Đăng ký SignalR Hub
+app.MapHub<BookingHub>("/hubs/bookings");
+
+// Đăng ký GraphQL Endpoint
+app.MapGraphQL("/graphql");
 
 // Lưu đơn đặt vé trong bộ nhớ
 var bookings = new Dictionary<Guid, BookingInfo>();
