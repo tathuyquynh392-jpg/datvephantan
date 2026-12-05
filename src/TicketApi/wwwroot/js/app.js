@@ -105,7 +105,7 @@ async function loadEvents() {
         container.innerHTML = "<p>Không thể tải sự kiện. Vui lòng thử lại.</p>";
     }
 }
-
+dotnet sln list
 // ===============================
 // 3. ĐẶT VÉ
 // ===============================

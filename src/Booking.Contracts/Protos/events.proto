@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+option csharp_namespace = "Booking.Contracts";
+
+package events;
+
+// Định nghĩa các hàm gRPC
+service EventService {
+    // Lấy danh sách tất cả sự kiện
+    rpc GetEvents (EmptyRequest) returns (EventListReply);
+
+    // Lấy chi tiết một sự kiện theo ID
+    rpc GetEventById (EventIdRequest) returns (EventReply);
+}
+
+// Request rỗng
+message EmptyRequest {
+}
+
+// Request chứa ID sự kiện
+message EventIdRequest {
+    string id = 1;
+}
+
+// Thông tin một sự kiện
+message EventReply {
+    string id = 1;
+    string name = 2;
+    string location = 3;
+    string event_date = 4;
+    double price = 5;
+    int32 available_tickets = 6;
+}
+
+// Danh sách sự kiện
+message EventListReply {
+    repeated EventReply events = 1;
+}

@@ -1,4 +1,4 @@
-
+using TicketApi.Services;
 using Booking.Contracts;
 using TicketApi.Hubs;
 using TicketApi.GraphQL;
@@ -8,7 +8,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Đăng ký SignalR
 builder.Services.AddSignalR();
-
+// Đăng ký gRPC
+builder.Services.AddGrpc();
 // Dữ liệu sự kiện giả lập
 var events = new List<TicketEvent>
 {
@@ -48,7 +49,8 @@ app.UseStaticFiles();
 
 // Đăng ký SignalR Hub
 app.MapHub<BookingHub>("/hubs/bookings");
-
+// Đăng ký gRPC Endpoint
+app.MapGrpcService<EventGrpcService>();
 // Đăng ký GraphQL Endpoint
 app.MapGraphQL("/graphql");
 
