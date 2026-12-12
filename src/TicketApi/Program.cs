@@ -1,15 +1,22 @@
+
 using TicketApi.Services;
 using Booking.Contracts;
+using Booking.Contracts.Messages;
 using TicketApi.Hubs;
 using TicketApi.GraphQL;
-using Microsoft.AspNetCore.SignalR;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Đăng ký SignalR
 builder.Services.AddSignalR();
+
+// Đăng ký dịch vụ gửi thông điệp đặt vé
+builder.Services.AddSingleton<BookingMessagePublisher>();
+// Đăng ký dịch vụ nhận kết quả đặt vé từ RabbitMQ
+builder.Services.AddHostedService<BookingResultConsumer>();
 // Đăng ký gRPC
 builder.Services.AddGrpc();
+
 // Dữ liệu sự kiện giả lập
 var events = new List<TicketEvent>
 {
@@ -36,6 +43,9 @@ var events = new List<TicketEvent>
 // Đăng ký danh sách sự kiện dùng chung cho REST và GraphQL
 builder.Services.AddSingleton(events);
 
+// Đăng ký kho lưu trữ booking dùng chung
+builder.Services.AddSingleton<BookingStateStore>();
+
 // Đăng ký GraphQL Server
 builder.Services
     .AddGraphQLServer()
@@ -49,13 +59,12 @@ app.UseStaticFiles();
 
 // Đăng ký SignalR Hub
 app.MapHub<BookingHub>("/hubs/bookings");
+
 // Đăng ký gRPC Endpoint
 app.MapGrpcService<EventGrpcService>();
+
 // Đăng ký GraphQL Endpoint
 app.MapGraphQL("/graphql");
-
-// Lưu đơn đặt vé trong bộ nhớ
-var bookings = new Dictionary<Guid, BookingInfo>();
 
 // API lấy danh sách sự kiện
 app.MapGet("/api/events", () =>
@@ -82,7 +91,9 @@ app.MapGet("/api/events/{id:guid}", (Guid id) =>
 // API tạo đơn đặt vé
 app.MapPost("/api/bookings", async (
     BookingRequest bookingRequest,
-    IHubContext<BookingHub> hubContext) =>
+    BookingMessagePublisher publisher,
+    BookingStateStore stateStore,
+    CancellationToken cancellationToken) =>
 {
     // Kiểm tra UserId
     if (string.IsNullOrWhiteSpace(bookingRequest.UserId))
@@ -102,28 +113,6 @@ app.MapPost("/api/bookings", async (
         });
     }
 
-    // Kiểm tra sự kiện
-    var ticketEvent = events.FirstOrDefault(
-        e => e.Id == bookingRequest.EventId
-    );
-
-    if (ticketEvent == null)
-    {
-        return Results.NotFound(new
-        {
-            message = "Event not found."
-        });
-    }
-
-    // Kiểm tra số lượng vé còn lại
-    if (ticketEvent.AvailableTickets < bookingRequest.Quantity)
-    {
-        return Results.BadRequest(new
-        {
-            message = "Not enough tickets available."
-        });
-    }
-
     // Tạo đơn đặt vé
     var bookingInfo = new BookingInfo
     {
@@ -134,28 +123,71 @@ app.MapPost("/api/bookings", async (
         Status = "Pending"
     };
 
-    // Lưu đơn đặt vé
-    bookings[bookingInfo.BookingId] = bookingInfo;
+    TicketEvent? ticketEvent;
 
-    // Giả lập xử lý đơn đặt vé trong nền
-    _ = Task.Run(async () =>
+    // Kiểm tra và tạm giữ vé
+    lock (stateStore.SyncRoot)
     {
-        await Task.Delay(3000);
+        ticketEvent = events.FirstOrDefault(
+            e => e.Id == bookingRequest.EventId
+        );
 
-        bookingInfo.Status = "Confirmed";
-
-        var message = new
+        if (ticketEvent == null)
         {
-            BookingId = bookingInfo.BookingId,
-            Status = bookingInfo.Status,
-            UpdatedAt = DateTime.UtcNow
-        };
+            return Results.NotFound(new
+            {
+                message = "Event not found."
+            });
+        }
 
-        // Gửi thông báo qua SignalR
-        await hubContext.Clients
-            .Group($"booking:{bookingInfo.BookingId}")
-            .SendAsync("BookingStatusChanged", message);
-    });
+        if (ticketEvent.AvailableTickets < bookingRequest.Quantity)
+        {
+            return Results.BadRequest(new
+            {
+                message = "Not enough tickets available."
+            });
+        }
+
+        // Tạm giữ số vé
+        ticketEvent.AvailableTickets -= bookingRequest.Quantity;
+
+        // Lưu đơn đặt vé
+        stateStore.Bookings[bookingInfo.BookingId] = bookingInfo;
+    }
+
+    // Tạo message gửi sang RabbitMQ
+    var message = new BookingRequestedMessage
+    {
+        BookingId = bookingInfo.BookingId,
+        EventId = bookingInfo.EventId,
+        UserId = bookingInfo.UserId,
+        Quantity = bookingInfo.Quantity,
+        RequestedAt = DateTimeOffset.UtcNow
+    };
+
+    try
+    {
+        // Gửi yêu cầu đặt vé vào queue booking-requests
+        await publisher.PublishAsync(message, cancellationToken);
+    }
+    catch (Exception)
+    {
+        // Nếu gửi thất bại, hoàn tác dữ liệu
+        lock (stateStore.SyncRoot)
+        {
+            stateStore.Bookings.TryRemove(
+                bookingInfo.BookingId,
+                out _
+            );
+
+            ticketEvent.AvailableTickets += bookingInfo.Quantity;
+        }
+
+        return Results.Problem(
+            title: "Không thể gửi yêu cầu đặt vé",
+            statusCode: StatusCodes.Status503ServiceUnavailable
+        );
+    }
 
     // Trả về kết quả tạo đơn
     return Results.Created(
@@ -165,9 +197,11 @@ app.MapPost("/api/bookings", async (
 });
 
 // API lấy thông tin đơn đặt vé
-app.MapGet("/api/bookings/{id:guid}", (Guid id) =>
+app.MapGet("/api/bookings/{id:guid}", (
+    Guid id,
+    BookingStateStore stateStore) =>
 {
-    if (!bookings.TryGetValue(id, out var bookingInfo))
+    if (!stateStore.Bookings.TryGetValue(id, out var bookingInfo))
     {
         return Results.NotFound(new
         {
@@ -179,9 +213,11 @@ app.MapGet("/api/bookings/{id:guid}", (Guid id) =>
 });
 
 // API lấy danh sách đơn đặt vé của người dùng
-app.MapGet("/api/users/{userId}/bookings", (string userId) =>
+app.MapGet("/api/users/{userId}/bookings", (
+    string userId,
+    BookingStateStore stateStore) =>
 {
-    var userBookings = bookings.Values
+    var userBookings = stateStore.Bookings.Values
         .Where(b => b.UserId == userId)
         .ToList();
 

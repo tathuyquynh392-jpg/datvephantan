@@ -17,10 +17,13 @@ connection.on("BookingStatusChanged", (message) => {
     console.log("SignalR notification:", message);
 
     alert(
-        `Đơn đặt vé đã được xác nhận!\nMã đơn: ${message.bookingId}`
+        `Đơn đặt vé đã cập nhật!\n` +
+        `Mã đơn: ${message.bookingId}\n` +
+        `Trạng thái: ${message.status}\n` +
+        `Thông báo: ${message.message || ""}`
     );
 
-    // Tự động tải lại danh sách vé, không cần F5
+    // Tự động tải lại danh sách vé
     loadBookings(false);
 });
 
@@ -38,10 +41,13 @@ async function startSignalR() {
 startSignalR();
 
 
+// ===============================
+// 2. TẢI DANH SÁCH SỰ KIỆN
+// ===============================
+
 async function loadEvents() {
     const container = document.getElementById("event-list");
 
-    // Truy vấn GraphQL lấy danh sách sự kiện
     const query = `
         query {
             events {
@@ -70,7 +76,8 @@ async function loadEvents() {
 
         if (!response.ok || result.errors) {
             throw new Error(
-                result.errors?.[0]?.message || "Không thể tải danh sách sự kiện"
+                result.errors?.[0]?.message ||
+                "Không thể tải danh sách sự kiện"
             );
         }
 
@@ -93,8 +100,13 @@ async function loadEvents() {
                     <p>📍 ${escapeHtml(event.location)}</p>
                     <p>📅 ${new Date(event.eventDate).toLocaleString("vi-VN")}</p>
                     <p>🎟️ Còn ${event.availableTickets} vé</p>
-                    <p class="event-price">${Number(event.price).toLocaleString("vi-VN")} VNĐ</p>
-                    <button class="primary-button" onclick="bookEvent('${event.id}')">Đặt vé ngay</button>
+                    <p class="event-price">
+                        ${Number(event.price).toLocaleString("vi-VN")} VNĐ
+                    </p>
+                    <button class="primary-button"
+                        onclick="bookEvent('${event.id}')">
+                        Đặt vé ngay
+                    </button>
                 </div>`;
 
             container.appendChild(card);
@@ -102,10 +114,12 @@ async function loadEvents() {
 
     } catch (error) {
         console.error("Lỗi tải sự kiện qua GraphQL:", error);
-        container.innerHTML = "<p>Không thể tải sự kiện. Vui lòng thử lại.</p>";
+        container.innerHTML =
+            "<p>Không thể tải sự kiện. Vui lòng thử lại.</p>";
     }
 }
-dotnet sln list
+
+
 // ===============================
 // 3. ĐẶT VÉ
 // ===============================
@@ -143,7 +157,9 @@ async function bookEvent(eventId) {
         }
 
         alert(
-            `Đặt vé thành công!\nTrạng thái: ${result.status}`
+            `Đã gửi yêu cầu đặt vé!\n` +
+            `Mã đơn: ${result.bookingId}\n` +
+            `Trạng thái: ${result.status}`
         );
 
         // Đăng ký theo dõi đơn đặt vé
@@ -153,7 +169,9 @@ async function bookEvent(eventId) {
                 result.bookingId
             );
         } else {
-            console.error("SignalR chưa kết nối, không thể theo dõi đơn.");
+            console.error(
+                "SignalR chưa kết nối, không thể theo dõi đơn."
+            );
         }
 
         // Điền User ID vào ô tra cứu
@@ -167,6 +185,7 @@ async function bookEvent(eventId) {
         alert("Không thể đặt vé. Vui lòng thử lại!");
     }
 }
+
 
 // ===============================
 // 4. TRA CỨU ĐƠN ĐẶT VÉ
@@ -192,7 +211,9 @@ async function loadBookings(showPrompt = true) {
         );
 
         if (!response.ok) {
-            throw new Error("Không thể tải danh sách đơn đặt vé");
+            throw new Error(
+                "Không thể tải danh sách đơn đặt vé"
+            );
         }
 
         const bookings = await response.json();
@@ -213,7 +234,7 @@ async function loadBookings(showPrompt = true) {
                 <p><strong>Mã sự kiện:</strong> ${booking.eventId}</p>
                 <p><strong>Số lượng vé:</strong> ${booking.quantity}</p>
                 <p><strong>Trạng thái:</strong>
-                    <span class="status ${booking.status.toLowerCase()}">
+                    <span class="status ${escapeHtml(booking.status.toLowerCase())}">
                         ${escapeHtml(booking.status)}
                     </span>
                 </p>
@@ -229,6 +250,7 @@ async function loadBookings(showPrompt = true) {
     }
 }
 
+
 // ===============================
 // 5. HÀM BẢO VỆ HTML
 // ===============================
@@ -242,6 +264,7 @@ function escapeHtml(value) {
         "'": "&#39;"
     })[character]);
 }
+
 
 // ===============================
 // 6. KHỞI ĐỘNG GIAO DIỆN
