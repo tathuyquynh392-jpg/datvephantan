@@ -14,6 +14,7 @@ public class BookingResultConsumer(
     IConfiguration configuration,
     BookingStateStore stateStore,
     IHubContext<BookingHub> hubContext,
+    BookingEventPublisher eventPublisher,
     ILogger<BookingResultConsumer> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(
@@ -83,7 +84,7 @@ public class BookingResultConsumer(
                 lock (stateStore.SyncRoot)
                 {
                     // Chỉ xử lý booking đang Pending.
-                    // Tránh hoàn vé nhiều lần nếu nhận message trùng.
+                    // Tránh xử lý trùng và hoàn vé nhiều lần.
                     if (booking.Status == "Pending")
                     {
                         booking.Status = result.Success
@@ -107,6 +108,28 @@ public class BookingResultConsumer(
 
                 if (updated)
                 {
+                    // PHẦN PUB/SUB: Chỉ phát sự kiện khi booking Confirmed.
+                    if (result.Success)
+                    {
+                        var bookingEvent = new BookingConfirmedMessage
+                        {
+                            BookingId = booking.BookingId,
+                            EventId = booking.EventId,
+                            UserId = booking.UserId,
+                            Quantity = booking.Quantity,
+                            ConfirmedAt = result.ProcessedAt
+                        };
+
+                        await eventPublisher.PublishAsync(
+                            bookingEvent,
+                            stoppingToken);
+
+                        logger.LogInformation(
+                            "Published BookingConfirmed event for booking {BookingId}",
+                            booking.BookingId);
+                    }
+
+                    // PHẦN SIGNALR: Thông báo trạng thái booking cho Client.
                     var notification = new
                     {
                         BookingId = booking.BookingId,
@@ -128,7 +151,7 @@ public class BookingResultConsumer(
                         booking.Status);
                 }
 
-                // Xác nhận đã nhận và xử lý kết quả
+                // Xác nhận đã nhận và xử lý kết quả.
                 await channel.BasicAckAsync(
                     eventArgs.DeliveryTag,
                     multiple: false,

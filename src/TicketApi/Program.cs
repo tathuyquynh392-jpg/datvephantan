@@ -12,6 +12,8 @@ builder.Services.AddSignalR();
 
 // Đăng ký dịch vụ gửi thông điệp đặt vé
 builder.Services.AddSingleton<BookingMessagePublisher>();
+// Đăng ký dịch vụ gửi thông điệp xác nhận đặt vé
+builder.Services.AddSingleton<BookingEventPublisher>();
 // Đăng ký dịch vụ nhận kết quả đặt vé từ RabbitMQ
 builder.Services.AddHostedService<BookingResultConsumer>();
 // Đăng ký gRPC

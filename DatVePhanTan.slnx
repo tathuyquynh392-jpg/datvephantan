@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Audit.Service/Audit.Service.csproj" />
     <Project Path="src/Booking.Contracts/Booking.Contracts.csproj" />
     <Project Path="src/BookingWorker/BookingWorker.csproj" />
     <Project Path="src/EventGrpcClient/EventGrpcClient.csproj" />
+    <Project Path="src/Notification.Service/Notification.Service.csproj" />
     <Project Path="src/TicketApi/TicketApi.csproj" />
   </Folder>
 </Solution>
