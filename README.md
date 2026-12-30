@@ -8,6 +8,10 @@ Hệ thống cho phép người dùng xem danh sách sự kiện, gửi yêu c�
 
 Mục tiêu của dự án là thực hành các công nghệ và mô hình giao tiếp thường gặp trong hệ thống phân tán.
 
+Thực hiện 
+  Sinh viên: Tạ Thị Thúy Quỳnh
+  Mã SV: DTC245280022
+  Lớp: CNTT K23A
 ## 2. Công nghệ sử dụng
 
 | Công nghệ | Vai trò |
